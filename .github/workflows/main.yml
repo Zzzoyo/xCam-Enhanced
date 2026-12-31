@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Android SDK
+        run: |
+          chmod +x gradlew
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          sdkmanager --list 2>/dev/null || true
+
+      - name: Accept licenses and install required SDK components
+        run: |
+          yes | sdkmanager --licenses 2>/dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;35.0.0" 2>/dev/null || true
+
+      - name: Build debug APK
+        run: |
+          ./gradlew assembleDebug \
+            -Dorg.gradle.jvmargs=-Xmx4g \
+            --no-daemon
+        env:
+          APP_VERSION_CODE: "${{ github.run_number }}"
+          APP_VERSION_NAME: "1.0.${{ github.run_number }}"
+
+      - name: Upload debug APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcam-enhanced-debug-apk
+          path: app/build/outputs/apk/debug/
+          retention-days: 7
